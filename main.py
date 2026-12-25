@@ -5,7 +5,7 @@ import secrets
 from functools import wraps
 
 import requests
-from flask import Flask, request, jsonify, session, render_template_string, redirect
+from flask import Flask, request, jsonify, session, render_template_string, redirect, send_from_directory
 
 app = Flask(__name__)
 
@@ -122,6 +122,11 @@ def read_online_users():
 
     return sorted(users.values(), key=lambda x: x["LastSeen"], reverse=True)
 
+@app.route('/modulll/<path:filename>')
+def serve_modulll(filename):
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    modulll_dir = os.path.join(base_dir, 'modulll')
+    return send_from_directory(modulll_dir, filename, mimetype='text/plain')
 
 @app.get("/")
 def home():
