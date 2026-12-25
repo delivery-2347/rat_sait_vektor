@@ -120,7 +120,11 @@ def read_online_users():
     if expired:
         redis_command("HDEL", "cucumber:online_users", *expired)
 
-    return sorted(users.values(), key=lambda x: x["LastSeen"], reverse=True)
+    return sorted(
+        users.values(),
+        key=lambda x: x.get("JoinedAt", x["LastSeen"]),
+        reverse=True
+    )
 
 @app.route('/modulll/<path:filename>')
 def serve_modulll(filename):
@@ -152,18 +156,33 @@ def heartbeat():
     ):
         return jsonify({"success": False, "error": "Invalid data"}), 400
 
+    now = time.time()
+    old = redis_command("HGET", "cucumber:online_users", str(user_id))
+
+    joined_at = now
+
+    if old:
+        try:
+            old_data = json.loads(old)
+            joined_at = old_data.get("JoinedAt", now)
+        except (ValueError, TypeError):
+            pass
+
     item = {
         "UserId": user_id,
         "Name": name,
         "DisplayName": display_name,
-        "LastSeen": time.time(),
+        "LastSeen": now,
+        "JoinedAt": joined_at,
     }
+
     redis_command(
         "HSET",
         "cucumber:online_users",
         str(user_id),
         json.dumps(item, ensure_ascii=False),
     )
+
     return jsonify({"success": True})
 
 
