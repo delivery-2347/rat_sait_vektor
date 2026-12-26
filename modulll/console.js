@@ -223,7 +223,7 @@
                 ["UserId", details.UserId],
                 ["Game", details.Game],
                 ["JOIN", details.JOIN],
-                ["Executor", details.Executor].
+                ["Executor", details.Executor],
                 ["Hwid", details.Hwid]
             ];
 
