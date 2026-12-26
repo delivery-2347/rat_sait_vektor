@@ -915,73 +915,75 @@ CONSOLE_HTML = """
         }
 
         function renderClients() {
-            clientCount.textContent =
-                filteredClients.length + " / " + clients.length + " online";
-
             clientList.replaceChildren();
-
+        
             if (!clients.length) {
+                clientCount.textContent = "0 online";
+        
                 clientList.innerHTML =
                     '<div class="empty">Нет подключённых игроков.</div>';
-
+        
                 selectedId = null;
                 selectedName.textContent = "Никто не выбран";
                 sendButton.disabled = true;
-
+        
                 return;
             }
-
+        
             if (!clients.some(x => x.UserId === selectedId)) {
                 selectedId = null;
             }
-
+        
             const search = playerSearch.value.toLowerCase().trim();
-
+        
             const filteredClients = clients.filter(user =>
                 user.Name.toLowerCase().startsWith(search) ||
                 user.DisplayName.toLowerCase().startsWith(search)
             );
-
+        
+            clientCount.textContent =
+                filteredClients.length + " / " + clients.length + " online";
+        
             if (!filteredClients.length) {
                 clientList.innerHTML =
                     '<div class="empty">Игрок не найден.</div>';
             }
-
+        
             for (const user of filteredClients) {
                 const button = document.createElement("button");
-
+        
                 button.className = "client" +
                     (user.UserId === selectedId ? " selected" : "");
-
+        
                 const name = document.createElement("span");
                 name.className = "client-name";
                 name.textContent =
                     user.DisplayName + " (" + user.Name + ")";
-
+        
                 const id = document.createElement("span");
                 id.className = "client-id";
                 id.textContent = "UserId: " + user.UserId;
-
+        
                 button.append(name, id);
-
+        
                 button.onclick = () => {
                     selectedId = user.UserId;
                     renderClients();
                 };
-
+        
                 clientList.append(button);
             }
-
+        
             const selected = clients.find(
                 x => x.UserId === selectedId
             );
-
+        
             selectedName.textContent = selected
                 ? selected.DisplayName + " · " + selected.Name
                 : "Выбери игрока слева";
-
+        
             sendButton.disabled = !selected || sending;
-        }
+}
 
         async function updatePlayers() {
             try {
