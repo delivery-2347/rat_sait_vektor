@@ -1,47 +1,25 @@
-# CUCUMBER Roblox Control — Vercel
+CUCUMBER — Vercel + PostgreSQL
 
-## Маршруты
-- `/` → `[{"posol":"nahui"}]`
-- `POST /api/online` → heartbeat Roblox
-- `GET /online` → список активных игроков
-- `/api/data_PLR` → защищённый API данных (GET/POST/PATCH)
-- `/Console_2347_CUCU` → админ-панель с паролем
-- `/health` → проверка Redis без вывода секретов
+Файлы:
+- main.py — Flask backend, заменяет Redis на PostgreSQL.
+- requirements.txt — зависимости для Vercel.
+- console.js — тот же интерфейс консоли, опрос игроков уменьшен с 2 до 10 секунд.
 
-## Upstash Redis
-Создай Redis database через Vercel Marketplace, подключи её к проекту и возьми REST URL и REST Token.
+Установка:
+1. Создайте PostgreSQL database через Vercel Marketplace (например, Neon) и подключите её к нужному Vercel Project.
+2. В Environment Variables проекта добавьте DATABASE_URL — connection string из подключённой базы. Лучше использовать pooled connection string, если провайдер её предлагает.
+3. Сохраните прежние API_KEY, FLASK_SECRET и CONSOLE_PASSWORD. ONLINE_TIMEOUT можно оставить равным 15.
+4. Положите main.py в корень проекта как Python entrypoint (или замените содержимое текущего Python entrypoint, если он уже находится в другом месте).
+5. Положите requirements.txt в корень проекта.
+6. Замените существующий modulll/console.js файлом console.js из архива.
+7. Сделайте Deploy.
 
-## Environment Variables
-В Vercel → Project → Settings → Environment Variables добавь:
-- `API_KEY` — API-ключ для `/api/data_PLR`
-- `FLASK_SECRET` — отдельный секрет Flask-сессий
-- `CONSOLE_PASSWORD` — пароль админ-панели
-- `UPSTASH_REDIS_REST_URL` — REST URL Upstash
-- `UPSTASH_REDIS_REST_TOKEN` — REST token Upstash
-- `ONLINE_TIMEOUT` — необязательно, по умолчанию 15 секунд
+При первом обращении backend автоматически создаст таблицы app_state, online_users и player_details.
+Проверка подключения: откройте /health — ожидается {"success": true, "database": "ok"}.
 
-Добавь переменные для нужных сред и сделай новый Deploy после изменений.
-
-## Deploy
-Импортируй папку проекта в Vercel и нажми Deploy. Flask автоматически определяется по `requirements.txt` и `main.py`.
-
-## Проверка
-- `/` — JSON `[{"posol":"nahui"}]`
-- `/health` — `{"success":true}`
-- `/Console_2347_CUCU` — вход в панель
-- `/online` — список игроков
-
-## Roblox
-Замени базовый адрес сервера на домен Vercel:
-- heartbeat: `https://ТВОЙ-ДОМЕН/api/online`
-- список: `https://ТВОЙ-ДОМЕН/online`
-- data API: `https://ТВОЙ-ДОМЕН/api/data_PLR`
-
-Для `/api/data_PLR` отправляй `X-API-Key` со значением `API_KEY`.
-
-## Безопасность
-- Реальные ключи и пароли не записывай в `main.py`, HTML, JavaScript, Roblox GUI или публичный репозиторий.
-- Не публикуй `.env`; он добавлен в `.gitignore`.
-- Ключ, встроенный в распространяемый Roblox-клиент, технически можно извлечь из клиента. Для полностью недоверенных клиентов потребуется отдельная схема авторизации.
-- Пароль панели и Redis token не отправляются в HTML.
-- Данные хранятся в Redis, а не в локальном SQLite. Фоновые потоки и `threading.Timer` не используются.
+Важно:
+- Старые UPSTASH_REDIS_REST_URL и UPSTASH_REDIS_REST_TOKEN новому коду не нужны.
+- Не удаляйте старую Upstash DB, пока не решите вопрос переноса старых записей.
+- Новая PostgreSQL база начнёт с пустых таблиц; старые данные из Upstash автоматически не копируются.
+- Не отправляйте DATABASE_URL, API_KEY, FLASK_SECRET или CONSOLE_PASSWORD в чат. Задавайте их только в Vercel Environment Variables.
+- Это PostgreSQL, подключённый к Vercel-проекту, а не локальный файл внутри Vercel. Данные сохраняются в отдельной постоянной БД, а Python обращается к ней через DATABASE_URL.
