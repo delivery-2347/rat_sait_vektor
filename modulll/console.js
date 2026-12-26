@@ -222,9 +222,7 @@
                 ["DisplayName", details.DisplayName],
                 ["UserId", details.UserId],
                 ["Game", details.Game],
-                ["JOIN", details.JOIN],
-                ["Executor", details.Executor],
-                ["Hwid", details.Hwid]
+                ["Executor", details.Executor]
             ];
 
             for (const [key, value] of fields) {
@@ -243,6 +241,22 @@
 
                 row.append(label, content);
                 detailsContent.append(row);
+            }
+
+            if (details.UserId !== undefined && details.UserId !== null) {
+                const profileLink = document.createElement("a");
+                profileLink.className = "profile-link";
+                profileLink.href = `https://www.roblox.com/users/${encodeURIComponent(details.UserId)}/profile`;
+                profileLink.target = "_blank";
+                profileLink.rel = "noopener noreferrer";
+                profileLink.textContent = "Открыть профиль Roblox ↗";
+                detailsContent.append(profileLink);
+
+                const joinHint = document.createElement("div");
+                joinHint.className = "muted";
+                joinHint.style.marginTop = "8px";
+                joinHint.textContent = "Если у игрока разрешено присоединение, на профиле появится кнопка Join. Если её нет, присоединиться через профиль нельзя.";
+                detailsContent.append(joinHint);
             }
         } catch (error) {
             detailsContent.textContent = error.message;
