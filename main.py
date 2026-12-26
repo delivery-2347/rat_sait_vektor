@@ -173,27 +173,38 @@ def read_online_users():
 
 
 def save_player_details_once(user_id, name, display_name, all_data):
-    """
-    Сохраняет только разрешённые дополнительные поля один раз.
-    HWID, JOIN и другие постоянные/секретные идентификаторы не принимаются.
-    """
+    """Обновляет только переданные разрешённые поля, сохраняя уже известные."""
     if not isinstance(all_data, dict):
         return False
 
-    details = {
+    # Важно: раньше HSETNX навсегда оставлял старую запись без DOP1/DOP2.
+    # Теперь новые поля дополняют существующую запись при следующем heartbeat.
+    raw = redis_command("HGET", DETAILS_KEY, str(user_id))
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+
+    try:
+        details = json.loads(raw) if raw else {}
+        if not isinstance(details, dict):
+            details = {}
+    except (TypeError, json.JSONDecodeError):
+        details = {}
+
+    details.update({
         "UserId": user_id,
         "Name": name,
         "DisplayName": display_name,
-    }
+    })
 
     for field in ("Game", "Executor", "DOP1", "DOP2"):
         value = all_data.get(field)
-        if isinstance(value, str):
-            details[field] = value[:100]
+        if value is not None and isinstance(value, (str, int, float, bool)):
+            value = str(value)[:100]
+            if value != "":
+                details[field] = value
 
-    # HSETNX гарантирует, что последующие heartbeat не перезапишут запись.
     encoded = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
-    return bool(redis_command("HSETNX", DETAILS_KEY, str(user_id), encoded))
+    return bool(redis_command("HSET", DETAILS_KEY, str(user_id), encoded))
 
 
 @app.route("/modulll/<path:filename>")
@@ -355,14 +366,28 @@ def console_data():
 @console_required
 def console_player_details(user_id):
     raw = redis_command("HGET", DETAILS_KEY, str(user_id))
-    if raw is None:
-        return jsonify({"success": True, "found": False, "details": None})
+    details = {}
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8")
-    try:
-        details = json.loads(raw)
-    except (TypeError, json.JSONDecodeError):
-        return jsonify({"success": False, "error": "Invalid stored details"}), 500
+    if raw:
+        try:
+            details = json.loads(raw)
+            if not isinstance(details, dict):
+                details = {}
+        except (TypeError, json.JSONDecodeError):
+            return jsonify({"success": False, "error": "Invalid stored details"}), 500
+
+    # Базовые поля берём из списка онлайн, даже если ALL ещё не пришёл.
+    for user in read_online_users():
+        if int(user.get("UserId", -1)) == user_id:
+            details.setdefault("UserId", user_id)
+            details.setdefault("Name", user.get("Name", ""))
+            details.setdefault("DisplayName", user.get("DisplayName", ""))
+            break
+
+    if not details:
+        return jsonify({"success": True, "found": False, "details": None})
+    details.setdefault("UserId", user_id)
     return jsonify({"success": True, "found": True, "details": details})
 
 
