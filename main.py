@@ -186,7 +186,7 @@ def save_player_details_once(user_id, name, display_name, all_data):
         "DisplayName": display_name,
     }
 
-    for field in ("Game", "Executor"):
+    for field in ("Game", "Executor", "DOP1", "DOP2"):
         value = all_data.get(field)
         if isinstance(value, str):
             details[field] = value[:100]
@@ -560,8 +560,6 @@ CONSOLE_HTML = """
         .detail-row { display: grid; grid-template-columns: 105px minmax(0,1fr); gap: 10px; padding: 6px 0; border-top: 1px solid #ffffff0b; font-size: 12px; }
         .detail-key { color: var(--muted); }
         .detail-value { overflow-wrap: anywhere; white-space: pre-wrap; }
-        .profile-link { display: inline-block; margin-top: 11px; color: var(--green); text-decoration: none; }
-        .profile-link:hover { text-decoration: underline; }
         @media (max-width: 720px) {
             body { padding: 20px 12px; }
             .grid { grid-template-columns: 1fr; }
