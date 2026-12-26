@@ -186,7 +186,7 @@ def save_player_details_once(user_id, name, display_name, all_data):
         "DisplayName": display_name,
     }
 
-    for field in ("Game", "Executor"):
+    for field in ("Game", "JOIN", "Executor", "Hwid"):
         value = all_data.get(field)
         if isinstance(value, str):
             details[field] = value[:100]
