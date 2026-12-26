@@ -309,6 +309,26 @@ def console_send():
 
     return jsonify({"success": True, "name": name})
 
+@app.post("/Console_2347_CUCU/toggle")
+@console_required
+def console_toggle():
+    incoming = request.get_json(silent=True) or {}
+    value = incoming.get("deistvenosti")
+
+    if not isinstance(value, bool):
+        return jsonify({
+            "success": False,
+            "error": "deistvenosti must be boolean"
+        }), 400
+
+    data = get_data()
+    data[0]["data"]["deistvenosti"] = value
+    save_data(data)
+
+    return jsonify({
+        "success": True,
+        "deistvenosti": value
+    })
 
 @app.get("/Console_2347_CUCU/state")
 @console_required
@@ -801,6 +821,42 @@ CONSOLE_HTML = """
         const messageInput = document.getElementById("message");
         const commandInput = document.getElementById("command");
         const enabledInput = document.getElementById("enabled");
+
+        enabledInput.addEventListener("change", async () => {
+            const value = enabledInput.checked;
+
+            enabledInput.disabled = true;
+
+            try {
+                const response = await fetch(
+                    "/Console_2347_CUCU/toggle",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            deistvenosti: value
+                        })
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error("Save failed");
+                }
+
+                addLog("deistvenosti = " + result.deistvenosti);
+
+            } catch (error) {
+                enabledInput.checked = !value;
+                addLog("Ошибка сохранения deistvenosti.", true);
+
+            } finally {
+                enabledInput.disabled = false;
+            }
+        });
 
         const logList = document.getElementById("logList");
 
