@@ -222,7 +222,9 @@
                 ["DisplayName", details.DisplayName],
                 ["UserId", details.UserId],
                 ["Game", details.Game],
-                ["Executor", details.Executor]
+                ["JOIN", details.JOIN],
+                ["Executor", details.Executor].
+                ["Hwid", details.Hwid]
             ];
 
             for (const [key, value] of fields) {
