@@ -4,7 +4,8 @@ import time
 import secrets
 from functools import wraps
 
-import requests
+import psycopg2
+from contextlib import contextmanager
 from flask import (
     Flask, request, jsonify, session, render_template_string,
     redirect, send_from_directory
@@ -12,12 +13,11 @@ from flask import (
 
 app = Flask(__name__)
 
-# Все секреты задаются в Vercel → Settings → Environment Variables.
+# Секреты и DATABASE_URL задаются в Vercel → Settings → Environment Variables.
 API_KEY = os.environ.get("API_KEY", "")
 FLASK_SECRET = os.environ.get("FLASK_SECRET", "")
 CONSOLE_PASSWORD = os.environ.get("CONSOLE_PASSWORD", "")
-REDIS_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
-REDIS_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TIMEOUT = float(os.environ.get("ONLINE_TIMEOUT", "15"))
 
 if not FLASK_SECRET:
@@ -26,8 +26,8 @@ if not API_KEY:
     raise RuntimeError("Missing API_KEY environment variable")
 if not CONSOLE_PASSWORD:
     raise RuntimeError("Missing CONSOLE_PASSWORD environment variable")
-if not REDIS_URL or not REDIS_TOKEN:
-    raise RuntimeError("Missing Upstash Redis environment variables")
+if not DATABASE_URL:
+    raise RuntimeError("Missing DATABASE_URL environment variable")
 
 app.secret_key = FLASK_SECRET
 app.config.update(
@@ -37,121 +37,142 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=60 * 60 * 12,
 )
 
-REDIS_SESSION = requests.Session()
-REDIS_HEADERS = {
-    "Authorization": f"Bearer {REDIS_TOKEN}",
-    "Content-Type": "application/json",
-}
 
-DATA_KEY = "cucumber:data_plr"
-MESSAGE_KEY = "cucumber:message_active"
-ONLINE_KEY = "cucumber:online_users"
-DETAILS_KEY = "cucumber:player_details"
+_DB_READY = False
+
+DEFAULT_DATA = [{
+    "data": {
+        "txt": "",
+        "komu": "",
+        "command": "",
+        "deistvenosti": True,
+    }
+}]
 
 
-def redis_command(*args):
+def init_database():
+    """Создаёт таблицы один раз на каждый холодный запуск Vercel."""
+    global _DB_READY
+    if _DB_READY:
+        return
+
+    conn = psycopg2.connect(DATABASE_URL, connect_timeout=8, sslmode="require")
     try:
-        response = REDIS_SESSION.post(
-            REDIS_URL,
-            headers=REDIS_HEADERS,
-            json=list(args),
-            timeout=15,
-        )
-
-        response.raise_for_status()
-
-        try:
-            payload = response.json()
-        except ValueError:
-            app.logger.error(
-                "REDIS INVALID JSON: %s",
-                response.text[:500]
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS app_state (
+                    id SMALLINT PRIMARY KEY CHECK (id = 1),
+                    data_json TEXT NOT NULL,
+                    message_active_until DOUBLE PRECISION
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS online_users (
+                    user_id BIGINT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    last_seen DOUBLE PRECISION NOT NULL,
+                    joined_at DOUBLE PRECISION NOT NULL
+                )
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_online_users_last_seen
+                ON online_users (last_seen)
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS player_details (
+                    user_id BIGINT PRIMARY KEY,
+                    details_json TEXT NOT NULL
+                )
+            """)
+            cur.execute(
+                """
+                INSERT INTO app_state (id, data_json, message_active_until)
+                VALUES (1, %s, NULL)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                (json.dumps(DEFAULT_DATA, ensure_ascii=False, separators=(",", ":")),),
             )
-            raise RuntimeError("Redis returned invalid JSON")
-
-        if payload.get("error"):
-            app.logger.error("REDIS ERROR: %s", payload["error"])
-            raise RuntimeError(str(payload["error"]))
-
-        return payload.get("result")
-
-    except requests.Timeout:
-        app.logger.exception("REDIS TIMEOUT")
-        raise RuntimeError("Redis timeout")
-
-    except requests.HTTPError as exc:
-        response = exc.response
-        app.logger.error(
-            "REDIS HTTP ERROR: status=%s body=%s",
-            response.status_code if response else "unknown",
-            response.text[:500] if response else "no response"
-        )
-        raise RuntimeError("Redis HTTP error")
-
-    except requests.RequestException:
-        app.logger.exception("REDIS CONNECTION ERROR")
-        raise RuntimeError("Redis connection failed")
+        conn.commit()
+        _DB_READY = True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
-def redis_pipeline(commands):
-    """Выполняет несколько Redis-команд одним HTTP-запросом."""
-    if not commands:
-        return []
-
+@contextmanager
+def database():
+    """Открывает и гарантированно закрывает короткое соединение."""
+    init_database()
+    conn = psycopg2.connect(DATABASE_URL, connect_timeout=8, sslmode="require")
     try:
-        response = REDIS_SESSION.post(
-            REDIS_URL + "/pipeline",
-            headers=REDIS_HEADERS,
-            json=[list(command) for command in commands],
-            timeout=8,
-        )
-        response.raise_for_status()
-        payload = response.json()
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
-        if not isinstance(payload, list):
-            raise RuntimeError("Invalid Redis pipeline response")
 
-        results = []
-        for item in payload:
-            if not isinstance(item, dict):
-                raise RuntimeError("Invalid Redis pipeline item")
-            if item.get("error"):
-                raise RuntimeError(str(item["error"]))
-            results.append(item.get("result"))
-        return results
-    except requests.RequestException as exc:
-        raise RuntimeError("Redis connection failed") from exc
+def get_data_state():
+    with database() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT data_json, message_active_until FROM app_state WHERE id = 1"
+            )
+            row = cur.fetchone()
+            if row is None:
+                raw = json.dumps(DEFAULT_DATA, ensure_ascii=False, separators=(",", ":"))
+                cur.execute(
+                    """
+                    INSERT INTO app_state (id, data_json, message_active_until)
+                    VALUES (1, %s, NULL)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    (raw,),
+                )
+                return json.loads(raw), False
+
+            data = json.loads(row[0])
+            active_until = row[1]
+            active = active_until is not None and float(active_until) > time.time()
+
+            if not active:
+                fields = data[0]["data"]
+                if any(fields.get(key) for key in ("txt", "komu", "command")):
+                    fields.update({"txt": "", "komu": "", "command": ""})
+                    cur.execute(
+                        "UPDATE app_state SET data_json = %s WHERE id = 1",
+                        (json.dumps(data, ensure_ascii=False, separators=(",", ":")),),
+                    )
+            return data, active
 
 
 def get_data():
-    raw = redis_command("GET", DATA_KEY)
-    if raw is None:
-        initial = [{
-            "data": {
-                "txt": "",
-                "komu": "",
-                "command": "",
-                "deistvenosti": True,
-            }
-        }]
-        redis_command(
-            "SET", DATA_KEY,
-            json.dumps(initial, ensure_ascii=False, separators=(",", ":"))
-        )
-        return initial
-
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8")
-    return json.loads(raw)
+    return get_data_state()[0]
 
 
-def save_data(data):
-    redis_command(
-        "SET",
-        DATA_KEY,
-        json.dumps(data, ensure_ascii=False, separators=(",", ":")),
-    )
-
+def save_data(data, message_active_for=None):
+    encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    with database() as conn:
+        with conn.cursor() as cur:
+            if message_active_for is None:
+                cur.execute(
+                    "UPDATE app_state SET data_json = %s WHERE id = 1",
+                    (encoded,),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE app_state
+                    SET data_json = %s, message_active_until = %s
+                    WHERE id = 1
+                    """,
+                    (encoded, time.time() + float(message_active_for)),
+                )
 
 def api_key_required():
     supplied = request.headers.get("X-API-Key") or request.args.get("key", "")
@@ -167,71 +188,81 @@ def console_required(fn):
     return wrapper
 
 
+
 def read_online_users():
-    raw = redis_command("HGETALL", ONLINE_KEY) or []
-    users = {}
-
-    if isinstance(raw, dict):
-        pairs = raw.items()
-    else:
-        pairs = zip(raw[0::2], raw[1::2])
-
     now = time.time()
-    expired = []
+    cutoff = now - TIMEOUT
 
-    for user_id, value in pairs:
-        try:
-            item = json.loads(value)
-            if now - float(item["LastSeen"]) <= TIMEOUT:
-                users[str(user_id)] = item
-            else:
-                expired.append(str(user_id))
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
-            expired.append(str(user_id))
+    with database() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT user_id, name, display_name, last_seen, joined_at
+                FROM online_users
+                WHERE last_seen >= %s
+                ORDER BY joined_at DESC
+                """,
+                (cutoff,),
+            )
+            rows = cur.fetchall()
+            cur.execute("DELETE FROM online_users WHERE last_seen < %s", (cutoff,))
 
-    if expired:
-        redis_command("HDEL", ONLINE_KEY, *expired)
-
-    return sorted(
-        users.values(),
-        key=lambda x: x.get("JoinedAt", x["LastSeen"]),
-        reverse=True,
-    )
+    return [
+        {
+            "UserId": int(row[0]),
+            "Name": row[1],
+            "DisplayName": row[2],
+            "LastSeen": float(row[3]),
+            "JoinedAt": float(row[4]),
+        }
+        for row in rows
+    ]
 
 
 def save_player_details_once(user_id, name, display_name, all_data):
-    """Обновляет только переданные разрешённые поля, сохраняя уже известные."""
+    """Сохраняет базовые и дополнительные поля игрока."""
     if not isinstance(all_data, dict):
         return False
 
-    # Важно: раньше HSETNX навсегда оставлял старую запись без DOP1/DOP2.
-    # Теперь новые поля дополняют существующую запись при следующем heartbeat.
-    raw = redis_command("HGET", DETAILS_KEY, str(user_id))
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8")
+    with database() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT details_json FROM player_details WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
 
-    try:
-        details = json.loads(raw) if raw else {}
-        if not isinstance(details, dict):
-            details = {}
-    except (TypeError, json.JSONDecodeError):
-        details = {}
+            try:
+                details = json.loads(row[0]) if row else {}
+                if not isinstance(details, dict):
+                    details = {}
+            except (TypeError, json.JSONDecodeError):
+                details = {}
 
-    details.update({
-        "UserId": user_id,
-        "Name": name,
-        "DisplayName": display_name,
-    })
+            details.update({
+                "UserId": user_id,
+                "Name": name,
+                "DisplayName": display_name,
+            })
 
-    for field in ("Game", "Executor", "DOP1", "DOP2"):
-        value = all_data.get(field)
-        if value is not None and isinstance(value, (str, int, float, bool)):
-            value = str(value)[:100]
-            if value != "":
-                details[field] = value
+            for field in ("Game", "Executor", "DOP1", "DOP2"):
+                value = all_data.get(field)
+                if value is not None and isinstance(value, (str, int, float, bool)):
+                    value = str(value)[:100]
+                    if value != "":
+                        details[field] = value
 
-    encoded = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
-    return bool(redis_command("HSET", DETAILS_KEY, str(user_id), encoded))
+            encoded = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
+            cur.execute(
+                """
+                INSERT INTO player_details (user_id, details_json)
+                VALUES (%s, %s)
+                ON CONFLICT (user_id)
+                DO UPDATE SET details_json = EXCLUDED.details_json
+                """,
+                (user_id, encoded),
+            )
+    return True
 
 
 @app.route("/modulll/<path:filename>")
@@ -272,15 +303,23 @@ def heartbeat():
         "LastSeen": time.time(),
     }
 
-    redis_command(
-        "HSET",
-        ONLINE_KEY,
-        str(user_id),
-        json.dumps(item, ensure_ascii=False, separators=(",", ":")),
-    )
+    now = time.time()
+    with database() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO online_users
+                    (user_id, name, display_name, last_seen, joined_at)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    display_name = EXCLUDED.display_name,
+                    last_seen = EXCLUDED.last_seen
+                """,
+                (user_id, name, display_name, now, now),
+            )
 
-    # Старые клиенты продолжают работать без ALL.
-    # Дополнительные поля принимаются только при первой отправке.
+    # ALL дополняет сохранённые поля и может присылаться повторно.
     if "ALL" in data:
         save_player_details_once(user_id, name, display_name, data["ALL"])
 
@@ -299,21 +338,7 @@ def data_plr():
         return jsonify({"success": False, "error": "Invalid API key"}), 401
 
     if request.method == "GET":
-        data, active = redis_pipeline([
-            ("GET", DATA_KEY),
-            ("GET", MESSAGE_KEY),
-        ])
-
-        if data is None:
-            data = get_data()
-        elif isinstance(data, bytes):
-            data = data.decode("utf-8")
-        else:
-            data = json.loads(data)
-
-        if not active:
-            data[0]["data"].update({"txt": "", "komu": "", "command": ""})
-            save_data(data)
+        data, active = get_data_state()
 
         return app.response_class(
             response=json.dumps(data, ensure_ascii=False),
@@ -403,16 +428,22 @@ def console_data():
         }), 500
 
 
+
 @app.get("/Console_2347_CUCU/player/<int:user_id>")
 @console_required
 def console_player_details(user_id):
-    raw = redis_command("HGET", DETAILS_KEY, str(user_id))
+    with database() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT details_json FROM player_details WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+
     details = {}
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8")
-    if raw:
+    if row:
         try:
-            details = json.loads(raw)
+            details = json.loads(row[0])
             if not isinstance(details, dict):
                 details = {}
         except (TypeError, json.JSONDecodeError):
@@ -428,9 +459,9 @@ def console_player_details(user_id):
 
     if not details:
         return jsonify({"success": True, "found": False, "details": None})
+
     details.setdefault("UserId", user_id)
     return jsonify({"success": True, "found": True, "details": details})
-
 
 @app.post("/Console_2347_CUCU/send")
 @console_required
@@ -471,11 +502,8 @@ def console_send():
         "deistvenosti": deistvenosti,
     })
 
-    # Две независимые записи отправляются одним запросом к Upstash.
-    redis_pipeline([
-        ("SET", DATA_KEY, json.dumps(current, ensure_ascii=False, separators=(",", ":"))),
-        ("SET", MESSAGE_KEY, "1", "EX", 3),
-    ])
+    # Сообщение и время его активности сохраняются в одной транзакции.
+    save_data(current, message_active_for=3)
 
     return jsonify({"success": True, "name": name})
 
@@ -516,8 +544,11 @@ def console_logout():
 
 @app.get("/health")
 def health():
-    redis_command("PING")
-    return jsonify({"success": True})
+    with database() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+    return jsonify({"success": True, "database": "ok"})
 
 
 CONSOLE_HTML = """
