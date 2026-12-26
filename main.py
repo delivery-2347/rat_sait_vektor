@@ -983,7 +983,7 @@ CONSOLE_HTML = """
                 : "Выбери игрока слева";
         
             sendButton.disabled = !selected || sending;
-}
+        }
 
         async function updatePlayers() {
             try {
@@ -1106,3 +1106,4 @@ CONSOLE_HTML = """
 </body>
 </html>
 """
+
