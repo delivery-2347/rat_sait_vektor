@@ -55,15 +55,42 @@ def redis_command(*args):
             REDIS_URL,
             headers=REDIS_HEADERS,
             json=list(args),
-            timeout=8,
+            timeout=15,
         )
+
         response.raise_for_status()
-        payload = response.json()
+
+        try:
+            payload = response.json()
+        except ValueError:
+            app.logger.error(
+                "REDIS INVALID JSON: %s",
+                response.text[:500]
+            )
+            raise RuntimeError("Redis returned invalid JSON")
+
         if payload.get("error"):
+            app.logger.error("REDIS ERROR: %s", payload["error"])
             raise RuntimeError(str(payload["error"]))
+
         return payload.get("result")
-    except requests.RequestException as exc:
-        raise RuntimeError("Redis connection failed") from exc
+
+    except requests.Timeout:
+        app.logger.exception("REDIS TIMEOUT")
+        raise RuntimeError("Redis timeout")
+
+    except requests.HTTPError as exc:
+        response = exc.response
+        app.logger.error(
+            "REDIS HTTP ERROR: status=%s body=%s",
+            response.status_code if response else "unknown",
+            response.text[:500] if response else "no response"
+        )
+        raise RuntimeError("Redis HTTP error")
+
+    except requests.RequestException:
+        app.logger.exception("REDIS CONNECTION ERROR")
+        raise RuntimeError("Redis connection failed")
 
 
 def redis_pipeline(commands):
