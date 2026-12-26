@@ -665,7 +665,7 @@ CONSOLE_HTML = """
         }
     </style>
     {% if authenticated %}
-    <script src="/modulll/console.js" defer></script>
+    <script src="/console.js" defer></script>
     {% endif %}
 </head>
 <body>
