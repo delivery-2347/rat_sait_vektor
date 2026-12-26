@@ -41,18 +41,23 @@
             credentials: "same-origin",
             ...options
         });
-
+    
+        const text = await response.text();
+    
         let result;
+    
         try {
-            result = await response.json();
+            result = JSON.parse(text);
         } catch {
-            throw new Error(`Сервер вернул некорректный ответ (${response.status})`);
+            throw new Error(
+                `HTTP ${response.status}: ${text.slice(0, 500)}`
+            );
         }
-
+    
         if (!response.ok || result.success === false) {
             throw new Error(result.error || `HTTP ${response.status}`);
         }
-
+    
         return result;
     }
 
