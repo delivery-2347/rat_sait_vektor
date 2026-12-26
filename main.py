@@ -735,7 +735,14 @@ CONSOLE_HTML = """
 
         <section class="panel">
             <div class="panel-head">
-                <h2>Подключённые игроки</h2>
+                <input
+                    type="text"
+                    id="playerSearch"
+                    placeholder="Поиск игрока..."
+                    autocomplete="off"
+                    style="margin:0; width:75%;"
+                >
+
                 <span class="count" id="clientCount">0 online</span>
             </div>
 
@@ -813,6 +820,9 @@ CONSOLE_HTML = """
     <script>
         const clientList = document.getElementById("clientList");
         const clientCount = document.getElementById("clientCount");
+        const playerSearch = document.getElementById("playerSearch");
+
+        playerSearch.addEventListener("input", renderClients);
         const selectedName = document.getElementById("selectedName");
 
         const sendButton = document.getElementById("sendButton");
@@ -906,7 +916,7 @@ CONSOLE_HTML = """
 
         function renderClients() {
             clientCount.textContent =
-                clients.length + " online";
+                filteredClients.length + " / " + clients.length + " online";
 
             clientList.replaceChildren();
 
@@ -925,7 +935,19 @@ CONSOLE_HTML = """
                 selectedId = null;
             }
 
-            for (const user of clients) {
+            const search = playerSearch.value.toLowerCase().trim();
+
+            const filteredClients = clients.filter(user =>
+                user.Name.toLowerCase().startsWith(search) ||
+                user.DisplayName.toLowerCase().startsWith(search)
+            );
+
+            if (!filteredClients.length) {
+                clientList.innerHTML =
+                    '<div class="empty">Игрок не найден.</div>';
+            }
+
+            for (const user of filteredClients) {
                 const button = document.createElement("button");
 
                 button.className = "client" +
@@ -933,13 +955,11 @@ CONSOLE_HTML = """
 
                 const name = document.createElement("span");
                 name.className = "client-name";
-
                 name.textContent =
                     user.DisplayName + " (" + user.Name + ")";
 
                 const id = document.createElement("span");
                 id.className = "client-id";
-
                 id.textContent = "UserId: " + user.UserId;
 
                 button.append(name, id);
