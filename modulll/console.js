@@ -217,12 +217,25 @@
             }
 
             const details = result.details;
+
+            const profileRow = document.createElement("div");
+            profileRow.className = "detail-row";
+            const profileLabel = document.createElement("div");
+            profileLabel.className = "detail-key";
+            profileLabel.textContent = "Профиль Roblox";
+            const profileLink = document.createElement("a");
+            profileLink.className = "detail-value";
+            profileLink.href = `https://www.roblox.com/users/${encodeURIComponent(details.UserId)}/profile`;
+            profileLink.target = "_blank";
+            profileLink.rel = "noopener noreferrer";
+            profileLink.textContent = "Открыть профиль ↗";
+            profileRow.append(profileLabel, profileLink);
+            detailsContent.append(profileRow);
+
             const fields = [
-                ["Name", details.Name],
-                ["DisplayName", details.DisplayName],
-                ["UserId", details.UserId],
-                ["Game", details.Game],
-                ["Executor", details.Executor]
+                ["Executor", details.Executor],
+                ["DOP1", details.DOP1],
+                ["DOP2", details.DOP2]
             ];
 
             for (const [key, value] of fields) {
@@ -241,22 +254,6 @@
 
                 row.append(label, content);
                 detailsContent.append(row);
-            }
-
-            if (details.UserId !== undefined && details.UserId !== null) {
-                const profileLink = document.createElement("a");
-                profileLink.className = "profile-link";
-                profileLink.href = `https://www.roblox.com/users/${encodeURIComponent(details.UserId)}/profile`;
-                profileLink.target = "_blank";
-                profileLink.rel = "noopener noreferrer";
-                profileLink.textContent = "Открыть профиль Roblox ↗";
-                detailsContent.append(profileLink);
-
-                const joinHint = document.createElement("div");
-                joinHint.className = "muted";
-                joinHint.style.marginTop = "8px";
-                joinHint.textContent = "Если у игрока разрешено присоединение, на профиле появится кнопка Join. Если её нет, присоединиться через профиль нельзя.";
-                detailsContent.append(joinHint);
             }
         } catch (error) {
             detailsContent.textContent = error.message;
