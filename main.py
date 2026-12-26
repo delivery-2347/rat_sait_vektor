@@ -209,8 +209,8 @@ def data_plr():
 
         for key, value in fields.items():
             if key == "deistvenosti":
-                if value is not True:
-                    return jsonify({"success": False, "error": "deistvenosti is always enabled"}), 400
+                if not isinstance(value, bool):
+                    return jsonify({"success": False, "error": "deistvenosti must be boolean"}), 400
             elif not isinstance(value, str):
                 return jsonify({"success": False, "error": f"{key} must be string"}), 400
 
@@ -230,7 +230,7 @@ def data_plr():
             not isinstance(fields.get("txt"), str)
             or not isinstance(fields.get("komu"), str)
             or not isinstance(fields.get("command"), str)
-            or fields.get("deistvenosti") is not True
+            or not isinstance(fields.get("deistvenosti"), bool)
         ):
             return jsonify({"success": False, "error": "Invalid data fields"}), 400
 
@@ -300,7 +300,7 @@ def console_send():
         "txt": txt,
         "komu": name,
         "command": command.strip(),
-        "deistvenosti": True,
+        "deistvenosti": deistvenosti,
     })
     save_data(current)
 
@@ -309,6 +309,14 @@ def console_send():
 
     return jsonify({"success": True, "name": name})
 
+
+@app.get("/Console_2347_CUCU/state")
+@console_required
+def console_state():
+    data = get_data()
+    return jsonify({
+        "deistvenosti": data[0]["data"].get("deistvenosti", True)
+    })
 
 @app.get("/Console_2347_CUCU/logout")
 def console_logout():
@@ -324,4 +332,699 @@ def health():
 
 
 # Вставленная ниже HTML-панель использует только серверные маршруты.
-CONSOLE_HTML = '\n<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Roblox Control</title>\n<style>\n:root {\n    color-scheme: dark;\n    --bg:#080a09;\n    --panel:#101411;\n    --line:#26342b;\n    --text:#edf5ef;\n    --muted:#84958a;\n    --green:#3ecf8e;\n    --soft:rgba(62,207,142,.11);\n    --red:#ff7777;\n}\n* { box-sizing:border-box; }\nbody {\n    margin:0;\n    min-height:100vh;\n    padding:32px 18px;\n    background:radial-gradient(ellipse at top,#122018 0,var(--bg) 48%);\n    color:var(--text);\n    font:14px/1.5 Arial,sans-serif;\n}\nbutton,input,textarea { font:inherit; }\n.wrap { width:min(1050px,100%); margin:auto; }\n.top {\n    display:flex;\n    justify-content:space-between;\n    align-items:center;\n    gap:16px;\n    margin-bottom:22px;\n}\n.brand { display:flex; align-items:center; gap:12px; }\n.logo {\n    width:42px;height:42px;\n    display:grid;place-items:center;\n    border:1px solid #315440;\n    border-radius:12px;\n    background:var(--soft);\n    color:var(--green);\n    font-size:20px;\n}\nh1 { margin:0;font-size:19px; }\n.sub,.muted { color:var(--muted);font-size:12px; }\n.pill {\n    padding:7px 11px;\n    border:1px solid var(--line);\n    border-radius:999px;\n    color:var(--muted);\n}\n.online { color:var(--green); }\n.grid {\n    display:grid;\n    grid-template-columns:310px minmax(0,1fr);\n    gap:16px;\n}\n.panel {\n    border:1px solid var(--line);\n    border-radius:15px;\n    background:linear-gradient(160deg,#121914,#0c100d);\n    overflow:hidden;\n}\n.panel-head {\n    display:flex;\n    justify-content:space-between;\n    align-items:center;\n    padding:16px 17px;\n    border-bottom:1px solid var(--line);\n}\n.panel-head h2 { margin:0;font-size:13px; }\n.count { color:var(--muted);font-size:12px; }\n.client-list { padding:9px;min-height:235px; }\n.client {\n    display:block;width:100%;\n    text-align:left;\n    cursor:pointer;\n    padding:12px;margin-bottom:7px;\n    border:1px solid transparent;\n    border-radius:10px;\n    color:var(--text);\n    background:transparent;\n}\n.client:hover { background:#ffffff08;border-color:var(--line); }\n.client.selected { background:var(--soft);border-color:#2c6947; }\n.client-name { display:block;font-weight:600;overflow-wrap:anywhere; }\n.client-id { display:block;color:var(--muted);font-size:11px;margin-top:3px; }\n.empty { padding:25px 13px;text-align:center;color:var(--muted); }\n.right-body { padding:18px; }\n.selected-label { color:var(--muted);font-size:12px; }\n.selected-name { min-height:28px;margin-top:3px;font-size:18px;font-weight:650; }\n.help { margin:6px 0 18px;color:var(--muted);font-size:12px; }\nlabel { display:block;margin:12px 0 7px;color:#b7c5bb;font-size:12px; }\ninput,textarea {\n    display:block;width:100%;\n    padding:12px 13px;\n    border:1px solid var(--line);\n    border-radius:10px;\n    outline:none;\n    color:var(--text);\n    background:#0b100d;\n}\ntextarea { min-height:115px;resize:vertical; }\ninput:focus,textarea:focus {\n    border-color:#387a53;\n    box-shadow:0 0 0 3px rgba(62,207,142,.08);\n}\n.actions { display:flex;flex-wrap:wrap;gap:9px;margin-top:12px; }\n.send {\n    padding:10px 16px;\n    border:1px solid #34764f;\n    border-radius:9px;\n    background:var(--soft);\n    color:var(--green);\n    font-weight:650;\n    cursor:pointer;\n}\n.send:hover { background:rgba(62,207,142,.17); }\n.send:disabled { opacity:.4;cursor:not-allowed; }\n.send-all { border-color:#526b5a;color:#c4d8ca; }\n.toggle {\n    display:flex;align-items:center;gap:9px;\n    margin-top:13px;color:#b7c5bb;font-size:12px;\n}\n.toggle input { width:16px;height:16px;accent-color:var(--green); }\n.log { margin-top:18px;border-top:1px solid var(--line);padding-top:14px; }\n.log-title { color:var(--muted);font-size:11px;text-transform:uppercase; }\n.log-list { display:grid;gap:7px;margin-top:9px;max-height:180px;overflow:auto; }\n.log-item { padding:8px 10px;border-radius:8px;background:#ffffff06;color:#c0cec4;font-size:12px;overflow-wrap:anywhere; }\n.log-item.error { color:var(--red); }\n.foot { margin-top:14px;color:#6f8075;text-align:center;font-size:11px; }\n.login {\n    max-width:400px;margin:70px auto;\n    padding:25px;border:1px solid var(--line);\n    border-radius:15px;background:var(--panel);\n}\n@media(max-width:720px) {\n    body { padding:20px 12px; }\n    .grid { grid-template-columns:1fr; }\n    .client-list { min-height:100px; }\n}\n</style>\n</head>\n<body>\n<div class="wrap">\n\n<header class="top">\n    <div class="brand">\n        <div class="logo">⌘</div>\n        <div>\n            <h1>Roblox Control</h1>\n            <div class="sub">CUCUMBER Administration</div>\n        </div>\n    </div>\n    <div class="pill online">● kill or load or set_fps if all then get or kill or load or set_fps</div>\n</header>\n\n{% if not authenticated %}\n\n<div class="login">\n    <h2>Authentication</h2>\n    <p class="sub">Enter administrator password</p>\n    <form method="POST">\n        <input type="password" name="password"\n               placeholder="Password" required>\n        <button class="send" style="width:100%;margin-top:10px">\n            LOGIN →\n        </button>\n    </form>\n    {% if error %}\n    <p style="color:#ff7777">{{ error }}</p>\n    {% endif %}\n</div>\n\n{% else %}\n\n<div class="grid">\n    <section class="panel">\n        <div class="panel-head">\n            <h2>Подключённые игроки</h2>\n            <span class="count" id="clientCount">0 online</span>\n        </div>\n        <div class="client-list" id="clientList">\n            <div class="empty">Ожидание игроков...</div>\n        </div>\n    </section>\n\n    <section class="panel">\n        <div class="panel-head">\n            <h2>Отправка сообщения</h2>\n            <span class="count">TEXT</span>\n        </div>\n\n        <div class="right-body">\n            <div class="selected-label">Выбранный игрок</div>\n            <div class="selected-name" id="selectedName">\n                Никто не выбран\n            </div>\n            <div class="help">\n                Сообщение будет отправлено выбранному игроку.\n            </div>\n\n            <label for="command">Command</label>\n            <input id="command" maxlength="50" value="kill or load or set_fps if all then get or kill or load or set_fps">\n\n            <label for="message">Текст сообщения</label>\n            <textarea id="message" maxlength="500"\n                placeholder="Напиши сообщение..."></textarea>\n\n            <label class="toggle">\n                <input type="checkbox" id="enabled" checked>\n                deistvenosti\n            </label>\n\n            <div class="actions">\n                <button class="send" id="sendButton" disabled>\n                    Отправить\n                </button>\n                <button class="send send-all" id="sendAll">\n                    Всем\n                </button>\n            </div>\n\n            <div class="log">\n                <div class="log-title">События</div>\n                <div class="log-list" id="logList">\n                    <div class="log-item">Панель готова.</div>\n                </div>\n            </div>\n        </div>\n    </section>\n</div>\n\n<div class="foot">\n    CUCUMBER CONSOLE · Local administration panel\n</div>\n\n<script>\nconst clientList = document.getElementById("clientList");\nconst clientCount = document.getElementById("clientCount");\nconst selectedName = document.getElementById("selectedName");\nconst sendButton = document.getElementById("sendButton");\nconst sendAll = document.getElementById("sendAll");\nconst messageInput = document.getElementById("message");\nconst commandInput = document.getElementById("command");\nconst enabledInput = document.getElementById("enabled");\nconst logList = document.getElementById("logList");\n\nlet clients = [];\nlet selectedId = null;\nlet sending = false;\n\nfunction addLog(text, error = false) {\n    const item = document.createElement("div");\n    item.className = error ? "log-item error" : "log-item";\n    item.textContent = new Date().toLocaleTimeString() + " · " + text;\n    logList.prepend(item);\n\n    while (logList.children.length > 30)\n        logList.lastElementChild.remove();\n}\n\nfunction renderClients() {\n    clientCount.textContent = clients.length + " online";\n    clientList.replaceChildren();\n\n    if (!clients.length) {\n        clientList.innerHTML =\n            \'<div class="empty">Нет подключённых игроков.</div>\';\n        selectedId = null;\n        selectedName.textContent = "Никто не выбран";\n        sendButton.disabled = true;\n        return;\n    }\n\n    if (!clients.some(x => x.UserId === selectedId))\n        selectedId = null;\n\n    for (const user of clients) {\n        const button = document.createElement("button");\n        button.className = "client" +\n            (user.UserId === selectedId ? " selected" : "");\n\n        const name = document.createElement("span");\n        name.className = "client-name";\n        name.textContent = user.DisplayName + " (" + user.Name + ")";\n\n        const id = document.createElement("span");\n        id.className = "client-id";\n        id.textContent = "UserId: " + user.UserId;\n\n        button.append(name, id);\n\n        button.onclick = () => {\n            selectedId = user.UserId;\n            renderClients();\n        };\n\n        clientList.append(button);\n    }\n\n    const selected = clients.find(x => x.UserId === selectedId);\n    selectedName.textContent = selected\n        ? selected.DisplayName + " · " + selected.Name\n        : "Выбери игрока слева";\n\n    sendButton.disabled = !selected || sending;\n}\n\nasync function updatePlayers() {\n    try {\n        const response = await fetch("/Console_2347_CUCU/data");\n        if (!response.ok) throw new Error("Request failed");\n\n        const result = await response.json();\n        clients = Array.isArray(result.users) ? result.users : [];\n        renderClients();\n\n    } catch (error) {\n        addLog("Не удалось получить список игроков.", true);\n    }\n}\n\nasync function sendMessage(target) {\n    if (sending) return;\n\n    const text = messageInput.value.trim();\n    const command = commandInput.value.trim();\n\n    if (!text) {\n        addLog("Напиши текст сообщения.", true);\n        return;\n    }\n\n    if (!command) {\n        addLog("Укажи command.", true);\n        return;\n    }\n\n    if (target === null && !clients.length) {\n        addLog("Нет подключённых игроков.", true);\n        return;\n    }\n\n    sending = true;\n    sendButton.disabled = true;\n    sendAll.disabled = true;\n\n    try {\n        const response = await fetch("/Console_2347_CUCU/send", {\n            method: "POST",\n            headers: {"Content-Type": "application/json"},\n            body: JSON.stringify({\n                target_id: target,\n                command: command,\n                txt: text,\n                deistvenosti: enabledInput.checked\n            })\n        });\n\n        const result = await response.json();\n\n        if (!response.ok || !result.success)\n            throw new Error(result.error || "Send failed");\n\n        addLog(\n            target === null\n                ? "Сообщение отправлено всем."\n                : "Сообщение отправлено: " + result.name\n        );\n\n        messageInput.value = "";\n\n    } catch (error) {\n        addLog(error.message, true);\n    } finally {\n        sending = false;\n        sendAll.disabled = false;\n        renderClients();\n    }\n}\n\nsendButton.onclick = () => {\n    if (selectedId !== null)\n        sendMessage(selectedId);\n};\n\nsendAll.onclick = () => sendMessage(null);\n\nupdatePlayers();\nsetInterval(updatePlayers, 2000);\n</script>\n\n{% endif %}\n</div>\n</body>\n</html>\n'
+
+CONSOLE_HTML = """
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Roblox Control</title>
+
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #080a09;
+            --panel: #101411;
+            --line: #26342b;
+            --text: #edf5ef;
+            --muted: #84958a;
+            --green: #3ecf8e;
+            --soft: rgba(62, 207, 142, .11);
+            --red: #ff7777;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            padding: 32px 18px;
+            background: radial-gradient(
+                ellipse at top,
+                #122018 0,
+                var(--bg) 48%
+            );
+            color: var(--text);
+            font: 14px/1.5 Arial, sans-serif;
+        }
+
+        button, input, textarea {
+            font: inherit;
+        }
+
+        .wrap {
+            width: min(1050px, 100%);
+            margin: auto;
+        }
+
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 22px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo {
+            width: 42px;
+            height: 42px;
+            display: grid;
+            place-items: center;
+            border: 1px solid #315440;
+            border-radius: 12px;
+            background: var(--soft);
+            color: var(--green);
+            font-size: 20px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 19px;
+        }
+
+        .sub, .muted {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .pill {
+            padding: 7px 11px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            color: var(--muted);
+        }
+
+        .online {
+            color: var(--green);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 310px minmax(0, 1fr);
+            gap: 16px;
+        }
+
+        .panel {
+            border: 1px solid var(--line);
+            border-radius: 15px;
+            background: linear-gradient(160deg, #121914, #0c100d);
+            overflow: hidden;
+        }
+
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 17px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .panel-head h2 {
+            margin: 0;
+            font-size: 13px;
+        }
+
+        .count {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .client-list {
+            padding: 9px;
+            min-height: 235px;
+        }
+
+        .client {
+            display: block;
+            width: 100%;
+            text-align: left;
+            cursor: pointer;
+            padding: 12px;
+            margin-bottom: 7px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            color: var(--text);
+            background: transparent;
+        }
+
+        .client:hover {
+            background: #ffffff08;
+            border-color: var(--line);
+        }
+
+        .client.selected {
+            background: var(--soft);
+            border-color: #2c6947;
+        }
+
+        .client-name {
+            display: block;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .client-id {
+            display: block;
+            color: var(--muted);
+            font-size: 11px;
+            margin-top: 3px;
+        }
+
+        .empty {
+            padding: 25px 13px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .right-body {
+            padding: 18px;
+        }
+
+        .selected-label {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .selected-name {
+            min-height: 28px;
+            margin-top: 3px;
+            font-size: 18px;
+            font-weight: 650;
+        }
+
+        .help {
+            margin: 6px 0 18px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 7px;
+            color: #b7c5bb;
+            font-size: 12px;
+        }
+
+        input, textarea {
+            display: block;
+            width: 100%;
+            padding: 12px 13px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            outline: none;
+            color: var(--text);
+            background: #0b100d;
+        }
+
+        textarea {
+            min-height: 115px;
+            resize: vertical;
+        }
+
+        input:focus, textarea:focus {
+            border-color: #387a53;
+            box-shadow: 0 0 0 3px rgba(62, 207, 142, .08);
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-top: 12px;
+        }
+
+        .send {
+            padding: 10px 16px;
+            border: 1px solid #34764f;
+            border-radius: 9px;
+            background: var(--soft);
+            color: var(--green);
+            font-weight: 650;
+            cursor: pointer;
+        }
+
+        .send:hover {
+            background: rgba(62, 207, 142, .17);
+        }
+
+        .send:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+        }
+
+        .send-all {
+            border-color: #526b5a;
+            color: #c4d8ca;
+        }
+
+        .toggle {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin-top: 13px;
+            color: #b7c5bb;
+            font-size: 12px;
+        }
+
+        .toggle input {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            accent-color: var(--green);
+        }
+
+        .log {
+            margin-top: 18px;
+            border-top: 1px solid var(--line);
+            padding-top: 14px;
+        }
+
+        .log-title {
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        .log-list {
+            display: grid;
+            gap: 7px;
+            margin-top: 9px;
+            max-height: 180px;
+            overflow: auto;
+        }
+
+        .log-item {
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: #ffffff06;
+            color: #c0cec4;
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .log-item.error {
+            color: var(--red);
+        }
+
+        .foot {
+            margin-top: 14px;
+            color: #6f8075;
+            text-align: center;
+            font-size: 11px;
+        }
+
+        .login {
+            max-width: 400px;
+            margin: 70px auto;
+            padding: 25px;
+            border: 1px solid var(--line);
+            border-radius: 15px;
+            background: var(--panel);
+        }
+
+        @media (max-width: 720px) {
+            body {
+                padding: 20px 12px;
+            }
+
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .client-list {
+                min-height: 100px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="wrap">
+
+    <header class="top">
+        <div class="brand">
+            <div class="logo">⌘</div>
+
+            <div>
+                <h1>Roblox Control</h1>
+                <div class="sub">CUCUMBER Administration</div>
+            </div>
+        </div>
+
+        <div class="pill online">
+            ● kill or load or set_fps if all then get or kill or load or set_fps
+        </div>
+    </header>
+
+    {% if not authenticated %}
+
+    <div class="login">
+        <h2>Authentication</h2>
+        <p class="sub">Enter administrator password</p>
+
+        <form method="POST">
+            <input
+                type="password"
+                name="password"
+                placeholder="Password"
+                required
+            >
+
+            <button class="send" style="width:100%;margin-top:10px">
+                LOGIN →
+            </button>
+        </form>
+
+        {% if error %}
+            <p style="color:#ff7777">{{ error }}</p>
+        {% endif %}
+    </div>
+
+    {% else %}
+
+    <div class="grid">
+
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Подключённые игроки</h2>
+                <span class="count" id="clientCount">0 online</span>
+            </div>
+
+            <div class="client-list" id="clientList">
+                <div class="empty">Ожидание игроков...</div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Отправка сообщения</h2>
+                <span class="count">TEXT</span>
+            </div>
+
+            <div class="right-body">
+
+                <div class="selected-label">Выбранный игрок</div>
+
+                <div class="selected-name" id="selectedName">
+                    Никто не выбран
+                </div>
+
+                <div class="help">
+                    Сообщение будет отправлено выбранному игроку.
+                </div>
+
+                <label for="command">Command</label>
+
+                <input
+                    id="command"
+                    maxlength="50"
+                    value="kill or load or set_fps if all then get or kill or load or set_fps"
+                >
+
+                <label for="message">Текст сообщения</label>
+
+                <textarea
+                    id="message"
+                    maxlength="500"
+                    placeholder="Напиши сообщение..."
+                ></textarea>
+
+                <label class="toggle">
+                    <input type="checkbox" id="enabled" checked>
+                    deistvenosti
+                </label>
+
+                <div class="actions">
+                    <button class="send" id="sendButton" disabled>
+                        Отправить
+                    </button>
+
+                    <button class="send send-all" id="sendAll">
+                        Всем
+                    </button>
+                </div>
+
+                <div class="log">
+                    <div class="log-title">События</div>
+
+                    <div class="log-list" id="logList">
+                        <div class="log-item">Панель готова.</div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </div>
+
+    <div class="foot">
+        CUCUMBER CONSOLE · Local administration panel
+    </div>
+
+    <script>
+        const clientList = document.getElementById("clientList");
+        const clientCount = document.getElementById("clientCount");
+        const selectedName = document.getElementById("selectedName");
+
+        const sendButton = document.getElementById("sendButton");
+        const sendAll = document.getElementById("sendAll");
+
+        const messageInput = document.getElementById("message");
+        const commandInput = document.getElementById("command");
+        const enabledInput = document.getElementById("enabled");
+
+        const logList = document.getElementById("logList");
+
+        let clients = [];
+        let selectedId = null;
+        let sending = false;
+
+        function addLog(text, error = false) {
+            const item = document.createElement("div");
+
+            item.className = error
+                ? "log-item error"
+                : "log-item";
+
+            item.textContent =
+                new Date().toLocaleTimeString() + " · " + text;
+
+            logList.prepend(item);
+
+            while (logList.children.length > 30) {
+                logList.lastElementChild.remove();
+            }
+        }
+
+        async function updateToggle() {
+            try {
+                const response = await fetch(
+                    "/Console_2347_CUCU/state"
+                );
+
+                if (!response.ok) {
+                    throw new Error("State request failed");
+                }
+
+                const result = await response.json();
+
+                enabledInput.checked =
+                    result.deistvenosti === true;
+
+            } catch (error) {
+                addLog(
+                    "Не удалось получить состояние deistvenosti.",
+                    true
+                );
+            }
+        }
+
+        function renderClients() {
+            clientCount.textContent =
+                clients.length + " online";
+
+            clientList.replaceChildren();
+
+            if (!clients.length) {
+                clientList.innerHTML =
+                    '<div class="empty">Нет подключённых игроков.</div>';
+
+                selectedId = null;
+                selectedName.textContent = "Никто не выбран";
+                sendButton.disabled = true;
+
+                return;
+            }
+
+            if (!clients.some(x => x.UserId === selectedId)) {
+                selectedId = null;
+            }
+
+            for (const user of clients) {
+                const button = document.createElement("button");
+
+                button.className = "client" +
+                    (user.UserId === selectedId ? " selected" : "");
+
+                const name = document.createElement("span");
+                name.className = "client-name";
+
+                name.textContent =
+                    user.DisplayName + " (" + user.Name + ")";
+
+                const id = document.createElement("span");
+                id.className = "client-id";
+
+                id.textContent = "UserId: " + user.UserId;
+
+                button.append(name, id);
+
+                button.onclick = () => {
+                    selectedId = user.UserId;
+                    renderClients();
+                };
+
+                clientList.append(button);
+            }
+
+            const selected = clients.find(
+                x => x.UserId === selectedId
+            );
+
+            selectedName.textContent = selected
+                ? selected.DisplayName + " · " + selected.Name
+                : "Выбери игрока слева";
+
+            sendButton.disabled = !selected || sending;
+        }
+
+        async function updatePlayers() {
+            try {
+                const response = await fetch(
+                    "/Console_2347_CUCU/data"
+                );
+
+                if (!response.ok) {
+                    throw new Error("Request failed");
+                }
+
+                const result = await response.json();
+
+                clients = Array.isArray(result.users)
+                    ? result.users
+                    : [];
+
+                renderClients();
+
+            } catch (error) {
+                addLog(
+                    "Не удалось получить список игроков.",
+                    true
+                );
+            }
+        }
+
+        async function sendMessage(target) {
+            if (sending) return;
+
+            const text = messageInput.value.trim();
+            const command = commandInput.value.trim();
+
+            if (!text) {
+                addLog("Напиши текст сообщения.", true);
+                return;
+            }
+
+            if (!command) {
+                addLog("Укажи command.", true);
+                return;
+            }
+
+            if (target === null && !clients.length) {
+                addLog("Нет подключённых игроков.", true);
+                return;
+            }
+
+            sending = true;
+
+            sendButton.disabled = true;
+            sendAll.disabled = true;
+
+            try {
+                const response = await fetch(
+                    "/Console_2347_CUCU/send",
+                    {
+                        method: "POST",
+
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+
+                        body: JSON.stringify({
+                            target_id: target,
+                            command: command,
+                            txt: text,
+                            deistvenosti: enabledInput.checked
+                        })
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(
+                        result.error || "Send failed"
+                    );
+                }
+
+                addLog(
+                    target === null
+                        ? "Сообщение отправлено всем."
+                        : "Сообщение отправлено: " + result.name
+                );
+
+                messageInput.value = "";
+
+            } catch (error) {
+                addLog(error.message, true);
+
+            } finally {
+                sending = false;
+
+                sendAll.disabled = false;
+
+                renderClients();
+            }
+        }
+
+        sendButton.onclick = () => {
+            if (selectedId !== null) {
+                sendMessage(selectedId);
+            }
+        };
+
+        sendAll.onclick = () => {
+            sendMessage(null);
+        };
+
+        updateToggle();
+        updatePlayers();
+
+        setInterval(updatePlayers, 2000);
+    </script>
+
+    {% endif %}
+
+</div>
+</body>
+</html>
+"""
