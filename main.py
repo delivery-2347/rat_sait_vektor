@@ -358,8 +358,22 @@ def console():
 @app.get("/Console_2347_CUCU/data")
 @console_required
 def console_data():
-    users = read_online_users()
-    return jsonify({"online": len(users), "users": users})
+    try:
+        users = read_online_users()
+
+        return jsonify({
+            "success": True,
+            "online": len(users),
+            "users": users
+        })
+
+    except Exception as exc:
+        app.logger.exception("CONSOLE DATA ERROR")
+
+        return jsonify({
+            "success": False,
+            "error": str(exc)
+        }), 500
 
 
 @app.get("/Console_2347_CUCU/player/<int:user_id>")
