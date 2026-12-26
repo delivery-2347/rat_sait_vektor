@@ -211,50 +211,39 @@
 
             detailsContent.replaceChildren();
 
-            if (!result.found || !result.details) {
-                detailsContent.textContent = "Дополнительные данные ещё не отправлены игроком.";
-                return;
-            }
+            const details = result.details || {};
+            const selected = clients.find((user) => String(user.UserId) === String(selectedId)) || {};
+            const userId = details.UserId || selected.UserId || selectedId;
 
-            const details = result.details;
-
-            const profileRow = document.createElement("div");
-            profileRow.className = "detail-row";
-            const profileLabel = document.createElement("div");
-            profileLabel.className = "detail-key";
-            profileLabel.textContent = "Профиль Roblox";
-            const profileLink = document.createElement("a");
-            profileLink.className = "detail-value";
-            profileLink.href = `https://www.roblox.com/users/${encodeURIComponent(details.UserId)}/profile`;
-            profileLink.target = "_blank";
-            profileLink.rel = "noopener noreferrer";
-            profileLink.textContent = "Открыть профиль ↗";
-            profileRow.append(profileLabel, profileLink);
-            detailsContent.append(profileRow);
-
-            const fields = [
-                ["Executor", details.Executor],
-                ["DOP1", details.DOP1],
-                ["DOP2", details.DOP2]
-            ];
-
-            for (const [key, value] of fields) {
-                if (value === undefined || value === null || value === "") continue;
-
+            const addDetail = (key, value, isLink = false) => {
                 const row = document.createElement("div");
                 row.className = "detail-row";
-
                 const label = document.createElement("div");
                 label.className = "detail-key";
                 label.textContent = key;
-
-                const content = document.createElement("div");
+                let content;
+                if (isLink) {
+                    content = document.createElement("a");
+                    content.href = `https://www.roblox.com/users/${encodeURIComponent(userId)}/profile`;
+                    content.target = "_blank";
+                    content.rel = "noopener noreferrer";
+                    content.textContent = "Открыть профиль ↗";
+                } else {
+                    content = document.createElement("div");
+                    content.textContent = value === undefined || value === null || value === "" ? "—" : String(value);
+                }
                 content.className = "detail-value";
-                content.textContent = String(value);
-
                 row.append(label, content);
                 detailsContent.append(row);
-            }
+            };
+
+            addDetail("DisplayName", details.DisplayName || selected.DisplayName || "—");
+            addDetail("UserId", userId);
+            addDetail("Game", details.Game);
+            addDetail("Профиль Roblox", null, true);
+            addDetail("Executor", details.Executor);
+            addDetail("DOP1", details.DOP1);
+            addDetail("DOP2", details.DOP2);
         } catch (error) {
             detailsContent.textContent = error.message;
             addLog(`Не удалось загрузить дополнительные данные: ${error.message}`, true);
