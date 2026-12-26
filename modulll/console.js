@@ -130,7 +130,7 @@
 
         try {
             const started = performance.now();
-            const result = await apiFetch("/api/data_PLR");
+            const result = await apiFetch("/Console_2347_CUCU/data");
             clients = Array.isArray(result.users) ? result.users : [];
             renderClients();
             // Не засоряем лог успешным обновлением каждые 2 секунды.
